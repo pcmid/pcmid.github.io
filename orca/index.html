@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f1115" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Orca Remote Relay</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0f1115;
+        --card: #171a21;
+        --border: #272c36;
+        --text: #e6eaf2;
+        --muted: #939db2;
+        --accent: #3b82f6;
+        --danger: #ef4444;
+        --ok: #22c55e;
+        --warn: #f59e0b;
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      #home-view {
+        max-width: 520px;
+        margin: 0 auto;
+        padding: calc(env(safe-area-inset-top) + 24px) 16px 32px;
+      }
+      h1 { margin: 0 0 4px; font-size: 20px; font-weight: 600; }
+      .lead { margin: 0 0 20px; color: var(--muted); font-size: 13px; }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 16px;
+        margin-bottom: 14px;
+      }
+      .card h2 { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+      .kv { display: grid; grid-template-columns: 90px 1fr; gap: 6px 10px; font-size: 13px; margin: 10px 0 14px; }
+      .kv dt { color: var(--muted); }
+      .kv dd { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
+      textarea {
+        width: 100%;
+        min-height: 76px;
+        padding: 10px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--bg);
+        color: var(--text);
+        font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+        resize: vertical;
+      }
+      .row { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+      .btn {
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 8px 14px;
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+        background: transparent;
+        color: var(--text);
+      }
+      .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+      .btn-ghost.danger { color: var(--danger); border-color: transparent; }
+      .error {
+        background: rgba(239, 68, 68, 0.14);
+        border: 1px solid rgba(239, 68, 68, 0.45);
+        color: #fecaca;
+        border-radius: 10px;
+        padding: 10px 12px;
+        margin-bottom: 14px;
+        font-size: 13px;
+      }
+      ul.host-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+      .host-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 12px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--bg);
+      }
+      .host-name { font-weight: 600; font-size: 14px; }
+      .host-sub { font-size: 12px; color: var(--muted); font-family: ui-monospace, monospace; }
+      .host-actions { display: flex; gap: 6px; flex-shrink: 0; }
+      .empty { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+
+      #app-view {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        background: var(--bg);
+      }
+      #app-view[hidden] { display: none; }
+      #status-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        padding: calc(env(safe-area-inset-top) + 6px) 12px 6px;
+        background: #1b2230;
+        border-bottom: 1px solid var(--border);
+        font-size: 12px;
+        z-index: 10;
+      }
+      #status-bar[hidden] { display: none; }
+      #status-bar[data-tone="ok"] { background: #12291c; }
+      #status-bar[data-tone="warn"] { background: #2d2210; }
+      #app-frame {
+        flex: 1;
+        width: 100%;
+        border: 0;
+        background: var(--bg);
+      }
+    </style>
+  </head>
+  <body>
+    <main id="home-view">
+      <h1>Orca Remote Relay</h1>
+      <p class="lead">
+        End-to-end encrypted access to your Orca desktop through an OpenChamber relay.
+      </p>
+
+      <div id="home-error" class="error" hidden></div>
+
+      <section id="pair-card" class="card" hidden>
+        <h2>Pair new Orca host</h2>
+        <dl class="kv">
+          <dt>Host</dt>
+          <dd id="pair-host-name"></dd>
+          <dt>Relay</dt>
+          <dd id="pair-relay-host"></dd>
+          <dt>Validity</dt>
+          <dd id="pair-expiry"></dd>
+        </dl>
+        <div class="row">
+          <button id="pair-confirm-btn" class="btn btn-primary">Pair &amp; Open</button>
+          <button id="pair-cancel-btn" class="btn">Cancel</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Add Orca host</h2>
+        <textarea
+          id="paste-input"
+          placeholder="Paste share link (https://.../#pair=... or orca-relay://connect?code=...)"
+        ></textarea>
+        <div class="row">
+          <button id="paste-connect-btn" class="btn btn-primary">Continue</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Paired hosts</h2>
+        <p id="host-empty" class="empty">No paired Orca hosts in this browser yet.</p>
+        <ul id="host-list" class="host-list"></ul>
+      </section>
+    </main>
+
+    <section id="app-view" hidden>
+      <header id="status-bar">
+        <span id="status-text">Connecting…</span>
+        <button id="leave-btn" class="btn" style="padding: 4px 10px; font-size: 12px">Leave</button>
+      </header>
+      <iframe id="app-frame" title="Orca Web"></iframe>
+    </section>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
