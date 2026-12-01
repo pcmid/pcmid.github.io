@@ -16,8 +16,12 @@ self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting())
 })
 
+// Only the `<launcher>/app/` registration is valid. Older builds registered at `<launcher>/`;
+// such a registration must never answer the launcher's own files, and removes itself.
+const IS_APP_SCOPE = new URL(self.registration.scope).pathname.endsWith('/app/')
+
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim())
+  event.waitUntil(IS_APP_SCOPE ? self.clients.claim() : self.registration.unregister())
 })
 
 self.addEventListener('message', (event) => {
@@ -33,7 +37,7 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url)
-  if (url.origin !== self.location.origin) return
+  if (url.origin !== self.location.origin || !IS_APP_SCOPE) return
   event.respondWith(route(event, url))
 })
 

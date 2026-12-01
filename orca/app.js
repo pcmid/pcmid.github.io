@@ -283,6 +283,10 @@ function rewriteOrcaOfferForTunnel(orcaPairingCode) {
 
 async function ensureWorker() {
   if (!('serviceWorker' in navigator)) throw new Error(t('noWorker'))
+  // Drop registrations left by older builds (e.g. scope `<launcher>/`), which would shadow ours.
+  for (const reg of await navigator.serviceWorker.getRegistrations()) {
+    if (reg.scope !== APP_SCOPE.href && APP_SCOPE.href.startsWith(reg.scope)) await reg.unregister()
+  }
   const registration = await navigator.serviceWorker.register('./sw.js', {
     scope: APP_SCOPE.pathname
   })
