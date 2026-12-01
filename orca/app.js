@@ -604,6 +604,12 @@ function renderHostList() {
     const row = document.createElement('div')
     row.className = 'host-row'
 
+    const openBtn = document.createElement('button')
+    openBtn.type = 'button'
+    openBtn.className = 'host-open'
+    openBtn.setAttribute('aria-label', `${t('open')} ${host.name}`)
+    openBtn.onclick = () => void openHost(host, null)
+
     const dot = document.createElement('span')
     dot.className = 'host-dot'
     dot.style.background = hostColor(host.serverId)
@@ -619,15 +625,14 @@ function renderHostList() {
     sub.textContent = `${relayHostName(host.relayUrl)}${dateStr ? ` · ${t('pairedAt', { date: dateStr })}` : ''}`
     meta.append(name, sub)
 
-    const openBtn = document.createElement('button')
-    openBtn.className = 'primary'
-    openBtn.style.minHeight = '36px'
-    openBtn.textContent = t('open')
-    openBtn.onclick = () => void openHost(host, null)
+    const chev = document.createElement('span')
+    chev.className = 'chev'
+    chev.textContent = '›'
+    openBtn.append(dot, meta, chev)
 
     const delBtn = document.createElement('button')
-    delBtn.className = 'danger'
-    delBtn.style.minHeight = '36px'
+    delBtn.type = 'button'
+    delBtn.className = 'text-btn danger'
     delBtn.textContent = t('forget')
     delBtn.onclick = () => {
       if (!confirm(t('forgetConfirm', { host: host.name }))) return
@@ -636,7 +641,7 @@ function renderHostList() {
       renderHostList()
     }
 
-    row.append(dot, meta, openBtn, delBtn)
+    row.append(openBtn, delBtn)
     container.append(row)
   }
 }
