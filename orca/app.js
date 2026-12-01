@@ -54,7 +54,8 @@ const TEXT = {
     addOrScan: 'Add / Scan QR…',
     currentTag: 'Current',
     noWorker: 'Service workers are unavailable. Open this page over HTTPS (not private browsing).',
-    expired: 'This share code has expired. Generate a new one in Orca.'
+    expired: 'This share code has expired. Generate a new one in Orca.',
+    linkUsed: 'This pairing link has already been used, expired, or was revoked. Each link pairs one device — create a new one in Orca.'
   },
   zh: {
     pairTitle: '配对此设备',
@@ -95,7 +96,8 @@ const TEXT = {
     addOrScan: '添加 / 扫描二维码…',
     currentTag: '当前',
     noWorker: 'Service Worker 不可用，请通过 HTTPS 打开（避免无痕模式）。',
-    expired: '分享码已过期，请在 Orca 中重新生成。'
+    expired: '分享码已过期，请在 Orca 中重新生成。',
+    linkUsed: '这个配对链接已被使用、已过期或已作废。每个链接只能配对一台设备，请在 Orca 中重新生成。'
   }
 }
 
@@ -905,7 +907,11 @@ async function openHost(host, pairingSecret, customDeviceName = null) {
         showHome()
         showError(
           $('home-error'),
-          code === 'unknown-device' ? t('rejected', { host: host.name }) : message
+          code === 'unknown-device'
+            ? t('rejected', { host: host.name })
+            : code === 'pairing-invalid'
+              ? t('linkUsed')
+              : message
         )
         return
       }
