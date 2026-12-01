@@ -1216,6 +1216,7 @@ export async function connectClientTunnel({
   deviceIdentity,
   deviceName = 'orca-client',
   pairingSecret = null,
+  requestOrcaOffer = false,
   timeoutMs = HANDSHAKE_TIMEOUT_MS,
   keepalive = true,
   onClose = null,
@@ -1301,6 +1302,7 @@ export async function connectClientTunnel({
       type: 'client_auth',
       sig: deviceSig,
       deviceName: String(deviceName).slice(0, 64),
+      ...(requestOrcaOffer ? { wantOrcaOffer: true } : {}),
       ...(pairingSecret ? { pairingSecret } : {})
     }
     const authCt = await cipher.encrypt(encoder.encode(JSON.stringify(clientAuth)))
@@ -1468,7 +1470,8 @@ export async function acceptHostTunnel(
       devicePublicJwk: clientHello.devicePub,
       deviceName: typeof clientAuth.deviceName === 'string' ? clientAuth.deviceName : 'orca-client',
       pairing: Boolean(clientHello.pairing),
-      pairingSecret: typeof clientAuth.pairingSecret === 'string' ? clientAuth.pairingSecret : null
+      pairingSecret: typeof clientAuth.pairingSecret === 'string' ? clientAuth.pairingSecret : null,
+      wantOrcaOffer: clientAuth.wantOrcaOffer === true
     })
     if (!authFinal.ok) {
       const ct = await cipher.encrypt(

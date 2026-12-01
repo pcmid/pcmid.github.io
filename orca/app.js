@@ -103,6 +103,8 @@ const LANG = /^zh\b/i.test(navigator.language ?? '') ? 'zh' : 'en'
 const STORAGE_IDENTITY_KEY = 'orca-relay:device-identity:v1'
 const STORAGE_HOSTS_KEY = 'orca-relay:hosts:v1'
 const STORAGE_LAST_HOST_KEY = 'orca-relay:last-host:v1'
+/** Where Orca Web keeps the credential it gets from a pairing link (one per origin). */
+const ORCA_WEB_ENV_KEY = 'orca.web.runtimeEnvironment.v1'
 const APP_SCOPE = new URL('./app/', location.href)
 const HOST_COLORS = ['#2f6fe4', '#1f9d55', '#d97706', '#9333ea', '#e11d48', '#0891b2']
 
@@ -194,6 +196,28 @@ function loadSavedHosts() {
 
 function persistSavedHosts() {
   localStorage.setItem(STORAGE_HOSTS_KEY, JSON.stringify(savedHosts))
+}
+
+/**
+ * After Orca Web pairs with a one-time link it stores its own credential under ORCA_WEB_ENV_KEY.
+ * Copy it into this host's record so it can be restored when switching between hosts, and drop
+ * the used link.
+ */
+async function captureOrcaWebEnv(serverId) {
+  const deadline = Date.now() + 90_000
+  while (Date.now() < deadline && activeHost?.serverId === serverId) {
+    const env = localStorage.getItem(ORCA_WEB_ENV_KEY)
+    if (env) {
+      const host = savedHosts.find((h) => h.serverId === serverId)
+      if (host) {
+        host.orcaWebEnv = env
+        host.orcaPairingCode = null
+        persistSavedHosts()
+      }
+      return
+    }
+    await new Promise((r) => setTimeout(r, 500))
+  }
 }
 
 function decodeShareCode(input) {
@@ -775,7 +799,7 @@ async function openHost(host, pairingSecret, customDeviceName = null) {
   const deviceName = customDeviceName || defaultDeviceName()
 
   const connect = async (secret) => {
-    if (activeHost !== host) return
+    if (activeHost?.serverId !== host.serverId) return
     setChip({ state: 'connecting', text: t('connecting', { host: host.name }) })
     $('veil').textContent = t('connecting', { host: host.name })
 
@@ -786,10 +810,12 @@ async function openHost(host, pairingSecret, customDeviceName = null) {
         deviceIdentity,
         deviceName,
         pairingSecret: secret,
+        // Orca Web needs a one-time Orca pairing offer only until it has saved its own credential.
+        requestOrcaOffer: Boolean(secret) || !savedHosts.find((h) => h.serverId === host.serverId)?.orcaWebEnv,
         onClose: (code, reason) => {
           if (activeTunnel !== tunnel) return
           activeTunnel = null
-          if (activeHost !== host) return
+          if (activeHost?.serverId !== host.serverId) return
           setChip({
             state: 'failed',
             text: t('retrying', { host: host.name, error: reason || String(code) }),
@@ -797,12 +823,12 @@ async function openHost(host, pairingSecret, customDeviceName = null) {
           })
           const delay = Math.min(15_000, 1000 * Math.pow(2, reconnectAttempt++))
           reconnectTimer = setTimeout(() => {
-            if (activeHost === host) void connect(null)
+            if (activeHost?.serverId === host.serverId) void connect(null)
           }, delay)
         }
       })
 
-      if (activeHost !== host) {
+      if (activeHost?.serverId !== host.serverId) {
         tunnel.close(1000, 'Superseded')
         return
       }
@@ -812,12 +838,16 @@ async function openHost(host, pairingSecret, customDeviceName = null) {
       localStorage.setItem(STORAGE_LAST_HOST_KEY, host.serverId)
 
       const existingIdx = savedHosts.findIndex((h) => h.serverId === host.serverId)
+      const previous = existingIdx >= 0 ? savedHosts[existingIdx] : null
+      const freshPairing = Boolean(secret)
       const updated = {
         serverId: host.serverId,
         relayUrl: host.relayUrl,
         name: tunnel.meta.hostName || host.name,
         orcaPairingCode: tunnel.meta.orcaPairingCode || host.orcaPairingCode || null,
-        pairedAt: existingIdx >= 0 ? savedHosts[existingIdx].pairedAt : Date.now()
+        // Orca Web's own saved credential for this host; a new pairing replaces it.
+        orcaWebEnv: freshPairing ? null : previous?.orcaWebEnv ?? null,
+        pairedAt: previous?.pairedAt ?? Date.now()
       }
       if (existingIdx >= 0) savedHosts[existingIdx] = updated
       else savedHosts.unshift(updated)
@@ -827,9 +857,18 @@ async function openHost(host, pairingSecret, customDeviceName = null) {
       const rtt = await tunnel.ping().catch(() => null)
       const frame = $('app-frame')
       const baseSrc = `./app/${encodeURIComponent(swClientId)}/web-index.html`
-      const pairingHash = updated.orcaPairingCode
-        ? `#pairing=${encodeURIComponent(rewriteOrcaOfferForTunnel(updated.orcaPairingCode))}`
-        : ''
+      // Hand Orca Web the one-time pairing link only until it has saved its own credential;
+      // replaying a used link makes Orca refuse this browser.
+      let pairingHash = ''
+      if (updated.orcaWebEnv) {
+        localStorage.setItem(ORCA_WEB_ENV_KEY, updated.orcaWebEnv)
+      } else {
+        localStorage.removeItem(ORCA_WEB_ENV_KEY)
+        if (updated.orcaPairingCode) {
+          pairingHash = `#pairing=${encodeURIComponent(rewriteOrcaOfferForTunnel(updated.orcaPairingCode))}`
+          void captureOrcaWebEnv(updated.serverId)
+        }
+      }
 
       if (!frame.src || frame.src === 'about:blank') {
         $('veil').textContent = t('loadingHost', { host: updated.name })
@@ -858,7 +897,7 @@ async function openHost(host, pairingSecret, customDeviceName = null) {
         })
       }
     } catch (err) {
-      if (activeHost !== host) return
+      if (activeHost?.serverId !== host.serverId) return
       const code = err?.code || ''
       const message = err instanceof Error ? err.message : String(err)
       if (FATAL_CODES.has(code)) {
@@ -877,7 +916,7 @@ async function openHost(host, pairingSecret, customDeviceName = null) {
       })
       const delay = Math.min(15_000, 1000 * Math.pow(2, reconnectAttempt++))
       reconnectTimer = setTimeout(() => {
-        if (activeHost === host) void connect(secret)
+        if (activeHost?.serverId === host.serverId) void connect(secret)
       }, delay)
     }
   }
