@@ -1,4 +1,9 @@
-import {
+// Orca Remote launcher: pairs this browser with one or more Orca desktops, supports QR scanning
+// (BarcodeDetector + vendor/jsQR.js fallback), and switches between paired Orca hosts over an
+// end-to-end encrypted OpenChamber relay tunnel.
+
+const RELEASE = new URL(import.meta.url).search
+const {
   FATAL_CODES,
   base64UrlToText,
   connectClientTunnel,
@@ -7,13 +12,150 @@ import {
   normalizeRelayWsUrl,
   serializeIdentity,
   textToBase64Url
-} from './tunnel.js'
+} = await import(`./tunnel.js${RELEASE}`)
 
+const TEXT = {
+  en: {
+    pairTitle: 'Pair this device',
+    pairIntro: 'Pair with “{host}” via {relay}. Valid until {time}.',
+    deviceName: 'Device name shown in Orca',
+    pairRisk: 'A paired device can control that Orca desktop, including terminals and agents. Only pair devices you own.',
+    pairAction: 'Pair & Open',
+    pairing: 'Pairing…',
+    cancel: 'Cancel',
+    hostsTitle: 'Paired Orca',
+    emptyIntro: 'No Orca is paired with this browser yet.',
+    step1: 'In Orca, open the Remote Relay panel → Share this Orca.',
+    step2: 'Set your Relay URL & Web launcher URL, then click “Generate Share Code”.',
+    step3: 'Scan the QR code with this device, or paste the share link below.',
+    addTitle: 'Add an Orca',
+    addIntro: 'Paste a share link from Orca Remote Relay, or scan its QR code.',
+    pastePlaceholder: 'Share link or code',
+    next: 'Next',
+    scan: 'Scan QR code',
+    invalidCode: 'This is not a valid Orca Remote Relay share link.',
+    notPairingQr: 'This QR code is not an Orca Remote Relay share link.',
+    noCamera: 'This browser cannot open the camera. Paste the share link instead.',
+    cameraDenied: 'Camera access was denied. Allow it in browser settings, or paste the link.',
+    open: 'Open',
+    forget: 'Remove',
+    forgetConfirm: 'Remove “{host}” from this browser?',
+    pairedAt: 'Paired {date}',
+    footer: 'Traffic is end-to-end encrypted between this browser and your Orca; the relay only forwards ciphertext.',
+    connecting: 'Connecting to {host}…',
+    retrying: 'Cannot reach {host}: {error}',
+    connected: 'Connected · {host}',
+    connectedRtt: '{host} · {ms} ms',
+    rejected: 'This device is no longer paired with {host}.',
+    loadingHost: 'Loading Orca Web from {host}…',
+    retry: 'Retry',
+    leave: 'Leave',
+    switchHost: 'Switch',
+    addOrScan: 'Add / Scan QR…',
+    currentTag: 'Current',
+    noWorker: 'Service workers are unavailable. Open this page over HTTPS (not private browsing).',
+    expired: 'This share code has expired. Generate a new one in Orca.'
+  },
+  zh: {
+    pairTitle: '配对此设备',
+    pairIntro: '通过 {relay} 与“{host}”配对，有效至 {time}。',
+    deviceName: '在 Orca 中显示的设备名称',
+    pairRisk: '配对后，此设备可以完全控制该 Orca（含终端与 Agent）。只配对你自己的设备。',
+    pairAction: '配对并打开',
+    pairing: '正在配对…',
+    cancel: '取消',
+    hostsTitle: '已配对的 Orca',
+    emptyIntro: '这个浏览器还没有配对任何 Orca。',
+    step1: '在电脑 Orca 打开右侧栏 Remote Relay → Share this Orca。',
+    step2: '填好 Relay 地址与本启动页地址后，点击“Generate Share Code”。',
+    step3: '用手机扫描二维码，或在下方粘贴分享链接。',
+    addTitle: '添加 Orca',
+    addIntro: '粘贴 Orca Remote Relay 生成的分享链接，或直接扫描二维码。',
+    pastePlaceholder: '分享链接或配对码',
+    next: '下一步',
+    scan: '扫描二维码',
+    invalidCode: '这不是有效的 Orca Remote Relay 分享链接。',
+    notPairingQr: '这个二维码不是 Orca Remote Relay 分享链接。',
+    noCamera: '此浏览器无法打开摄像头，请改为粘贴分享链接。',
+    cameraDenied: '没有摄像头权限。请在浏览器设置中允许，或改为粘贴链接。',
+    open: '打开',
+    forget: '移除',
+    forgetConfirm: '要从此浏览器移除“{host}”吗？',
+    pairedAt: '配对于 {date}',
+    footer: '浏览器与 Orca 之间端到端加密，OpenChamber Relay 只转发密文。',
+    connecting: '正在连接 {host}…',
+    retrying: '无法连接 {host}：{error}',
+    connected: '已连接 · {host}',
+    connectedRtt: '{host} · {ms} ms',
+    rejected: '此设备已不再与 {host} 配对。',
+    loadingHost: '正在从 {host} 加载 Orca Web…',
+    retry: '重试',
+    leave: '离开',
+    switchHost: '切换',
+    addOrScan: '添加 / 扫描二维码…',
+    currentTag: '当前',
+    noWorker: 'Service Worker 不可用，请通过 HTTPS 打开（避免无痕模式）。',
+    expired: '分享码已过期，请在 Orca 中重新生成。'
+  }
+}
+
+const LANG = /^zh\b/i.test(navigator.language ?? '') ? 'zh' : 'en'
 const STORAGE_IDENTITY_KEY = 'orca-relay:device-identity:v1'
 const STORAGE_HOSTS_KEY = 'orca-relay:hosts:v1'
 const STORAGE_LAST_HOST_KEY = 'orca-relay:last-host:v1'
+const APP_SCOPE = new URL('./app/', location.href)
+const HOST_COLORS = ['#2f6fe4', '#1f9d55', '#d97706', '#9333ea', '#e11d48', '#0891b2']
 
 const $ = (id) => document.getElementById(id)
+
+function t(key, vars = {}) {
+  const tpl = TEXT[LANG][key] ?? TEXT.en[key] ?? key
+  return tpl.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''))
+}
+
+function applyStaticText() {
+  document.documentElement.lang = LANG === 'zh' ? 'zh-CN' : 'en'
+  for (const el of document.querySelectorAll('[data-text]')) {
+    el.textContent = t(el.dataset.text)
+  }
+  for (const el of document.querySelectorAll('[data-placeholder]')) {
+    el.placeholder = t(el.dataset.placeholder)
+  }
+}
+
+function showError(el, msg) {
+  el.hidden = !msg
+  el.textContent = msg || ''
+}
+
+function hostColor(serverId) {
+  let hash = 0
+  for (let i = 0; i < serverId.length; i += 1) {
+    hash = (hash * 31 + serverId.charCodeAt(i)) >>> 0
+  }
+  return HOST_COLORS[hash % HOST_COLORS.length]
+}
+
+function relayHostName(url) {
+  try {
+    return new URL(url).host
+  } catch {
+    return String(url ?? '')
+  }
+}
+
+function defaultDeviceName() {
+  const ua = navigator.userAgent || ''
+  if (/iPhone/i.test(ua)) return 'iPhone'
+  if (/iPad/i.test(ua)) return 'iPad'
+  if (/Android/i.test(ua)) return 'Android'
+  if (/Macintosh/i.test(ua)) return 'Mac Browser'
+  return 'Orca Web'
+}
+
+// ---------------------------------------------------------------------------
+// State & Persistence
+// ---------------------------------------------------------------------------
 
 let swClientId = null
 let deviceIdentity = null
@@ -22,19 +164,16 @@ let activeHost = null
 let activeTunnel = null
 let reconnectTimer = null
 let reconnectAttempt = 0
+let chipCollapseTimer = null
 let pendingPairOffer = null
-let activeBridgeSockets = new Set()
-
-// ---------------------------------------------------------------------------
-// Storage & share-code parsing
-// ---------------------------------------------------------------------------
+let scanning = null
+let jsQRLoading = null
+const activeBridgeSockets = new Set()
 
 async function loadOrCreateDeviceIdentity() {
   try {
     const raw = localStorage.getItem(STORAGE_IDENTITY_KEY)
-    if (raw) {
-      return await importIdentity(JSON.parse(raw))
-    }
+    if (raw) return await importIdentity(JSON.parse(raw))
   } catch {
     // regenerate below
   }
@@ -59,7 +198,7 @@ function persistSavedHosts() {
 
 function decodeShareCode(input) {
   const trimmed = String(input ?? '').trim()
-  if (!trimmed) throw new Error('Paste a pairing link or share code first.')
+  if (!trimmed) throw new Error(t('invalidCode'))
 
   let jsonText
   if (trimmed.startsWith('{')) {
@@ -74,7 +213,12 @@ function decodeShareCode(input) {
       url.searchParams.get('code') ||
       url.searchParams.get('pair') ||
       (hashRaw && !hashRaw.includes('=') ? hashRaw : null)
-    if (!code) throw new Error('Link is missing pairing code.')
+    if (!code) throw new Error(t('invalidCode'))
+    jsonText = base64UrlToText(code)
+  } else if (trimmed.startsWith('pair=') || trimmed.startsWith('code=')) {
+    const params = new URLSearchParams(trimmed)
+    const code = params.get('pair') || params.get('code')
+    if (!code) throw new Error(t('invalidCode'))
     jsonText = base64UrlToText(code)
   } else {
     jsonText = base64UrlToText(trimmed)
@@ -96,10 +240,10 @@ function decodeShareCode(input) {
     typeof pairingSecret !== 'string' ||
     typeof expiresAt !== 'number'
   ) {
-    throw new Error('Invalid or incomplete Orca Remote Relay share code.')
+    throw new Error(t('invalidCode'))
   }
   if (Date.now() > expiresAt) {
-    throw new Error('This share code has expired. Generate a new one on your computer.')
+    throw new Error(t('expired'))
   }
   return {
     v: 1,
@@ -112,6 +256,15 @@ function decodeShareCode(input) {
   }
 }
 
+function isShareCode(text) {
+  try {
+    decodeShareCode(text)
+    return true
+  } catch {
+    return false
+  }
+}
+
 function rewriteOrcaOfferForTunnel(orcaPairingCode) {
   let raw = orcaPairingCode.trim()
   if (raw.toLowerCase().startsWith('orca://')) {
@@ -119,60 +272,54 @@ function rewriteOrcaOfferForTunnel(orcaPairingCode) {
     raw = url.searchParams.get('code') || url.hash.slice(1)
   }
   const offer = JSON.parse(base64UrlToText(raw))
-  // The injected ws-shim intercepts every WebSocket opened by Orca Web regardless of endpoint.
   offer.endpoint = 'wss://orca-relay.local'
   delete offer.relay
   return `orca://pair?code=${textToBase64Url(JSON.stringify(offer))}`
 }
 
-function formatExpiry(expiresAt) {
-  const diffSec = Math.max(0, Math.round((expiresAt - Date.now()) / 1000))
-  const min = Math.floor(diffSec / 60)
-  const sec = diffSec % 60
-  return min > 0 ? `${min}m ${sec}s` : `${sec}s`
-}
-
 // ---------------------------------------------------------------------------
-// Service Worker & Bridge
+// Service Worker & WebSocket Bridge
 // ---------------------------------------------------------------------------
 
-async function registerServiceWorker() {
-  if (!('serviceWorker' in navigator)) {
-    throw new Error('Service Worker is unavailable. Open this launcher over HTTPS (not private mode).')
-  }
-  await navigator.serviceWorker.register('./sw.js', { scope: './' })
-  const readyReg = await navigator.serviceWorker.ready
-
-  const worker = readyReg.active || navigator.serviceWorker.controller
-  if (!worker) {
-    throw new Error('Service Worker failed to activate. Reload the page.')
-  }
-
-  const nonce = Math.random().toString(36).slice(2)
-  swClientId = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('Service Worker handshake timed out')), 8000)
-    const onMessage = (event) => {
-      if (event.data?.type === 'orca-relay:whoami' && event.data.nonce === nonce) {
-        clearTimeout(timer)
-        navigator.serviceWorker.removeEventListener('message', onMessage)
-        resolve(event.data.id)
+async function ensureWorker() {
+  if (!('serviceWorker' in navigator)) throw new Error(t('noWorker'))
+  const registration = await navigator.serviceWorker.register('./sw.js', {
+    scope: APP_SCOPE.pathname
+  })
+  const worker =
+    registration.active ??
+    (await new Promise((resolve, reject) => {
+      const candidate = registration.installing ?? registration.waiting
+      if (!candidate) {
+        reject(new Error(t('noWorker')))
+        return
       }
-    }
-    navigator.serviceWorker.addEventListener('message', onMessage)
-    worker.postMessage({ type: 'orca-relay:whoami', nonce })
-  })
+      candidate.addEventListener('statechange', () => {
+        if (candidate.state === 'activated') resolve(candidate)
+      })
+    }))
 
-  navigator.serviceWorker.addEventListener('message', (event) => {
-    if (event.data?.type === 'orca-relay:fetch') {
-      void handleSwFetch(event.data, event.ports[0])
-    }
-  })
+  if (!swClientId) {
+    const nonce = crypto.randomUUID()
+    swClientId = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(t('noWorker'))), 6000)
+      const onMsg = (ev) => {
+        if (ev.data?.type !== 'orca-relay:whoami' || ev.data.nonce !== nonce) return
+        clearTimeout(timer)
+        navigator.serviceWorker.removeEventListener('message', onMsg)
+        resolve(ev.data.id)
+      }
+      navigator.serviceWorker.addEventListener('message', onMsg)
+      worker.postMessage({ type: 'orca-relay:whoami', nonce })
+    })
+  }
+  return swClientId
 }
 
 function injectWsShimIntoHtml(html) {
-  const tag = '<script src="./__orca_relay_ws_shim.js"></script>'
-  if (/<head[^>]*>/i.test(html)) {
-    return html.replace(/<head[^>]*>/i, (match) => `${match}\n${tag}`)
+  const tag = `<script src="./__orca_relay_ws_shim.js${RELEASE}"></script>`
+  if (/<head(\s[^>]*)?>/i.test(html)) {
+    return html.replace(/<head(\s[^>]*)?>/i, (m) => `${m}\n${tag}`)
   }
   return `${tag}\n${html}`
 }
@@ -191,15 +338,9 @@ async function handleSwFetch(req, port) {
 
   try {
     const response = await activeTunnel.request(
-      {
-        method: req.method,
-        path: req.path,
-        headers: req.headers,
-        body: req.body
-      },
+      { method: req.method, path: req.path, headers: req.headers, body: req.body },
       abort.signal
     )
-
     const contentType =
       response.headers.find(([k]) => k.toLowerCase() === 'content-type')?.[1] || ''
     const isHtml = contentType.toLowerCase().includes('text/html')
@@ -242,7 +383,6 @@ async function handleSwFetch(req, port) {
       statusText: response.statusText,
       headers: response.headers
     })
-
     if (response.body) {
       const reader = response.body.getReader()
       for (;;) {
@@ -282,10 +422,7 @@ window.addEventListener('message', (event) => {
   const muxWs = activeTunnel.openWebSocket(event.data.path || '/')
   activeBridgeSockets.add(muxWs)
 
-  muxWs.onopen = () => {
-    port.postMessage({ type: 'open' })
-  }
-
+  muxWs.onopen = () => port.postMessage({ type: 'open' })
   muxWs.onmessage = (data, isBinary) => {
     if (isBinary) {
       const buf = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)
@@ -294,11 +431,9 @@ window.addEventListener('message', (event) => {
       port.postMessage({ type: 'message', isBinary: false, data })
     }
   }
-
   muxWs.onerror = (err) => {
     port.postMessage({ type: 'error', message: err instanceof Error ? err.message : String(err) })
   }
-
   muxWs.onclose = (code, reason) => {
     activeBridgeSockets.delete(muxWs)
     try {
@@ -308,7 +443,6 @@ window.addEventListener('message', (event) => {
       // ignore
     }
   }
-
   port.onmessage = (ev) => {
     const msg = ev.data
     if (!msg) return
@@ -321,90 +455,280 @@ window.addEventListener('message', (event) => {
 })
 
 // ---------------------------------------------------------------------------
-// Connection lifecycle & UI
+// QR Scanner (native BarcodeDetector with jsQR fallback for Safari/iOS)
 // ---------------------------------------------------------------------------
 
-function showView(name) {
-  $('home-view').hidden = name !== 'home'
-  $('app-view').hidden = name !== 'app'
+function loadJsQR() {
+  jsQRLoading ??= new Promise((resolve, reject) => {
+    const script = document.createElement('script')
+    script.src = new URL(`./vendor/jsQR.js${RELEASE}`, import.meta.url).href
+    script.onload = () =>
+      typeof window.jsQR === 'function' ? resolve(window.jsQR) : reject(new Error(t('noCamera')))
+    script.onerror = () => {
+      jsQRLoading = null
+      reject(new Error(t('noCamera')))
+    }
+    document.head.append(script)
+  })
+  return jsQRLoading
 }
 
-function setBanner(text, tone = 'info', visible = true) {
-  const bar = $('status-bar')
-  bar.hidden = !visible
-  bar.dataset.tone = tone
-  $('status-text').textContent = text
+async function createQrReader() {
+  try {
+    if ((await window.BarcodeDetector?.getSupportedFormats())?.includes('qr_code')) {
+      const detector = new window.BarcodeDetector({ formats: ['qr_code'] })
+      return async (video) => (await detector.detect(video))[0]?.rawValue
+    }
+  } catch {
+    // fall back to jsQR
+  }
+  const decode = await loadJsQR()
+  const canvas = document.createElement('canvas')
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  return async (video) => {
+    const scale = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight))
+    canvas.width = Math.round(video.videoWidth * scale)
+    canvas.height = Math.round(video.videoHeight * scale)
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+    const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
+    return decode(image.data, image.width, image.height, { inversionAttempts: 'attemptBoth' })?.data
+  }
 }
 
-function setHomeError(message) {
-  const box = $('home-error')
-  box.hidden = !message
-  box.textContent = message || ''
+function stopScan() {
+  const s = scanning
+  scanning = null
+  if (!s) return
+  for (const track of s.stream.getTracks()) track.stop()
+  $('scan-video').srcObject = null
+  $('scanner').hidden = true
+  $('scan').hidden = !navigator.mediaDevices?.getUserMedia
+}
+
+async function startScan() {
+  const errEl = $('add-error')
+  showError(errEl, '')
+  stopScan()
+  let stream
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment' },
+      audio: false
+    })
+  } catch (failure) {
+    showError(
+      errEl,
+      failure?.name === 'NotAllowedError' || failure?.name === 'SecurityError'
+        ? t('cameraDenied')
+        : t('noCamera')
+    )
+    return
+  }
+
+  const session = { stream }
+  scanning = session
+  const video = $('scan-video')
+  video.srcObject = stream
+  $('scan').hidden = true
+  $('scanner').hidden = false
+
+  try {
+    await video.play()
+    const read = await createQrReader()
+    while (scanning === session) {
+      const text = video.readyState >= 2 && video.videoWidth > 0 ? await read(video) : undefined
+      if (scanning !== session) return
+      if (text && isShareCode(text)) {
+        stopScan()
+        presentPairingOffer(text, errEl)
+        return
+      }
+      if (text) showError(errEl, t('notPairingQr'))
+      await new Promise((r) => setTimeout(r, 200))
+    }
+  } catch (failure) {
+    if (scanning !== session) return
+    stopScan()
+    showError(errEl, failure?.message ?? String(failure))
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Home & Session UI + Host Switcher
+// ---------------------------------------------------------------------------
+
+function showHome() {
+  $('session').hidden = true
+  $('home').hidden = false
+  closeSwitcher()
+  renderHostList()
+}
+
+function showSession() {
+  stopScan()
+  $('home').hidden = true
+  $('session').hidden = false
+}
+
+function setChip({ state, text, retry = false, collapseAfterMs = 0 }) {
+  const chip = $('chip')
+  if (chipCollapseTimer) {
+    clearTimeout(chipCollapseTimer)
+    chipCollapseTimer = null
+  }
+  chip.dataset.state = state
+  chip.removeAttribute('data-collapsed')
+  chip.querySelector('.text').textContent = text
+  $('chip-retry').hidden = !retry
+
+  if (collapseAfterMs > 0) {
+    chipCollapseTimer = setTimeout(() => {
+      if (activeTunnel?.isOpen && $('switcher-backdrop').hidden) {
+        chip.setAttribute('data-collapsed', '')
+      }
+    }, collapseAfterMs)
+  }
 }
 
 function renderHostList() {
-  const list = $('host-list')
-  const empty = $('host-empty')
-  list.innerHTML = ''
+  const container = $('hosts')
+  const empty = $('empty')
+  container.innerHTML = ''
   empty.hidden = savedHosts.length > 0
 
   for (const host of savedHosts) {
-    const li = document.createElement('li')
-    li.className = 'host-item'
+    const row = document.createElement('div')
+    row.className = 'host-row'
 
-    const info = document.createElement('div')
-    info.className = 'host-info'
-    const title = document.createElement('div')
-    title.className = 'host-name'
-    title.textContent = host.name
+    const dot = document.createElement('span')
+    dot.className = 'host-dot'
+    dot.style.background = hostColor(host.serverId)
+
+    const meta = document.createElement('div')
+    meta.className = 'grow'
+    const name = document.createElement('div')
+    name.className = 'name'
+    name.textContent = host.name
     const sub = document.createElement('div')
-    sub.className = 'host-sub'
-    sub.textContent = `${new URL(host.relayUrl).host} · ${host.serverId.slice(0, 12)}…`
-    info.append(title, sub)
-
-    const actions = document.createElement('div')
-    actions.className = 'host-actions'
+    sub.className = 'sub'
+    const dateStr = host.pairedAt ? new Date(host.pairedAt).toLocaleDateString() : ''
+    sub.textContent = `${relayHostName(host.relayUrl)}${dateStr ? ` · ${t('pairedAt', { date: dateStr })}` : ''}`
+    meta.append(name, sub)
 
     const openBtn = document.createElement('button')
-    openBtn.className = 'btn btn-primary'
-    openBtn.textContent = 'Connect'
+    openBtn.className = 'primary'
+    openBtn.style.minHeight = '36px'
+    openBtn.textContent = t('open')
     openBtn.onclick = () => void openHost(host, null)
 
     const delBtn = document.createElement('button')
-    delBtn.className = 'btn btn-ghost danger'
-    delBtn.textContent = 'Remove'
+    delBtn.className = 'danger'
+    delBtn.style.minHeight = '36px'
+    delBtn.textContent = t('forget')
     delBtn.onclick = () => {
+      if (!confirm(t('forgetConfirm', { host: host.name }))) return
       savedHosts = savedHosts.filter((h) => h.serverId !== host.serverId)
       persistSavedHosts()
       renderHostList()
     }
 
-    actions.append(openBtn, delBtn)
-    li.append(info, actions)
-    list.append(li)
+    row.append(dot, meta, openBtn, delBtn)
+    container.append(row)
   }
 }
 
-function showPendingPair(offer) {
-  pendingPairOffer = offer
-  $('pair-card').hidden = false
-  $('pair-host-name').textContent = offer.hostName
-  $('pair-relay-host').textContent = new URL(offer.relayUrl).host
-  $('pair-expiry').textContent = `Expires in ${formatExpiry(offer.expiresAt)}`
+function openSwitcher() {
+  const list = $('switcher-list')
+  list.innerHTML = ''
+  for (const host of savedHosts) {
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    const isCurrent = activeHost?.serverId === host.serverId
+    btn.className = `sheet-item${isCurrent ? ' current' : ''}`
+
+    const dot = document.createElement('span')
+    dot.className = 'host-dot'
+    dot.style.background = hostColor(host.serverId)
+
+    const label = document.createElement('div')
+    label.className = 'grow'
+    const n = document.createElement('div')
+    n.className = 'name'
+    n.textContent = host.name
+    const s = document.createElement('div')
+    s.className = 'sub'
+    s.textContent = relayHostName(host.relayUrl)
+    label.append(n, s)
+
+    btn.append(dot, label)
+    if (isCurrent) {
+      const tag = document.createElement('span')
+      tag.className = 'sheet-meta'
+      tag.textContent =
+        activeTunnel?.lastRttMs != null
+          ? `${activeTunnel.lastRttMs} ms`
+          : t('currentTag')
+      btn.append(tag)
+    }
+
+    btn.onclick = () => {
+      closeSwitcher()
+      if (!isCurrent) {
+        void openHost(host, null)
+      }
+    }
+    list.append(btn)
+  }
+  $('switcher-backdrop').hidden = false
+  $('chip').removeAttribute('data-collapsed')
+}
+
+function closeSwitcher() {
+  $('switcher-backdrop').hidden = true
+}
+
+function presentPairingOffer(input, errorEl) {
+  showError(errorEl, '')
+  try {
+    const offer = decodeShareCode(input)
+    pendingPairOffer = offer
+    const timeStr = new Date(offer.expiresAt).toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit'
+    })
+    $('pair-intro').textContent = t('pairIntro', {
+      host: offer.hostName,
+      relay: relayHostName(offer.relayUrl),
+      time: timeStr
+    })
+    if (!$('device-name').value) {
+      $('device-name').value = defaultDeviceName()
+    }
+    showError($('pair-error'), '')
+    $('pair-card').hidden = false
+    $('pair-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  } catch (err) {
+    showError(errorEl, err instanceof Error ? err.message : t('invalidCode'))
+  }
 }
 
 function clearPendingPair() {
   pendingPairOffer = null
   $('pair-card').hidden = true
-  if (window.location.hash) {
-    history.replaceState(null, document.title, window.location.pathname + window.location.search)
+  showError($('pair-error'), '')
+  if (location.hash) {
+    history.replaceState(null, document.title, location.pathname + location.search)
   }
 }
 
-function disconnectActive() {
+function closeSession() {
   if (reconnectTimer) {
     clearTimeout(reconnectTimer)
     reconnectTimer = null
+  }
+  if (chipCollapseTimer) {
+    clearTimeout(chipCollapseTimer)
+    chipCollapseTimer = null
   }
   for (const ws of [...activeBridgeSockets]) {
     ws.close(1001, 'Leaving')
@@ -413,40 +737,58 @@ function disconnectActive() {
   if (activeTunnel) {
     const t = activeTunnel
     activeTunnel = null
-    t.close(1000, 'User left')
+    t.close(1000, 'Left session')
   }
   activeHost = null
-  $('app-frame').src = 'about:blank'
+  const frame = $('app-frame')
+  frame.setAttribute('data-pending', '')
+  frame.src = 'about:blank'
+  $('veil').hidden = false
+  $('veil').textContent = ''
 }
 
-async function openHost(host, pairingSecret) {
-  disconnectActive()
-  setHomeError('')
+async function openHost(host, pairingSecret, customDeviceName = null) {
+  closeSession()
+  showError($('home-error'), '')
   activeHost = host
   reconnectAttempt = 0
-  showView('app')
-  setBanner(`Connecting to ${host.name}…`, 'info', true)
+  showSession()
+
+  try {
+    await ensureWorker()
+  } catch (err) {
+    closeSession()
+    showHome()
+    showError($('home-error'), err instanceof Error ? err.message : String(err))
+    return
+  }
+
+  const deviceName = customDeviceName || defaultDeviceName()
 
   const connect = async (secret) => {
+    if (activeHost !== host) return
+    setChip({ state: 'connecting', text: t('connecting', { host: host.name }) })
+    $('veil').textContent = t('connecting', { host: host.name })
+
     try {
       const tunnel = await connectClientTunnel({
         relayUrl: host.relayUrl,
         serverId: host.serverId,
         deviceIdentity,
-        deviceName: navigator.userAgent.includes('Mobile') ? 'Orca Mobile Web' : 'Orca Web',
+        deviceName,
         pairingSecret: secret,
         onClose: (code, reason) => {
           if (activeTunnel !== tunnel) return
           activeTunnel = null
-          if (!activeHost) return
-          setBanner(
-            `Disconnected (${reason || code}) — reconnecting…`,
-            'warn',
-            true
-          )
+          if (activeHost !== host) return
+          setChip({
+            state: 'failed',
+            text: t('retrying', { host: host.name, error: reason || String(code) }),
+            retry: true
+          })
           const delay = Math.min(15_000, 1000 * Math.pow(2, reconnectAttempt++))
           reconnectTimer = setTimeout(() => {
-            if (activeHost) void connect(null)
+            if (activeHost === host) void connect(null)
           }, delay)
         }
       })
@@ -460,18 +802,20 @@ async function openHost(host, pairingSecret) {
       reconnectAttempt = 0
       localStorage.setItem(STORAGE_LAST_HOST_KEY, host.serverId)
 
-      // Persist or update host record once pairing succeeds.
       const existingIdx = savedHosts.findIndex((h) => h.serverId === host.serverId)
       const updated = {
-        ...host,
+        serverId: host.serverId,
+        relayUrl: host.relayUrl,
         name: tunnel.meta.hostName || host.name,
-        orcaPairingCode: tunnel.meta.orcaPairingCode || host.orcaPairingCode || null
+        orcaPairingCode: tunnel.meta.orcaPairingCode || host.orcaPairingCode || null,
+        pairedAt: existingIdx >= 0 ? savedHosts[existingIdx].pairedAt : Date.now()
       }
       if (existingIdx >= 0) savedHosts[existingIdx] = updated
       else savedHosts.unshift(updated)
       persistSavedHosts()
-      renderHostList()
+      activeHost = updated
 
+      const rtt = await tunnel.ping().catch(() => null)
       const frame = $('app-frame')
       const baseSrc = `./app/${encodeURIComponent(swClientId)}/web-index.html`
       const pairingHash = updated.orcaPairingCode
@@ -479,33 +823,52 @@ async function openHost(host, pairingSecret) {
         : ''
 
       if (!frame.src || frame.src === 'about:blank') {
-        setBanner(`Loading Orca Web from ${updated.name}…`, 'info', true)
+        $('veil').textContent = t('loadingHost', { host: updated.name })
+        setChip({ state: 'connecting', text: t('loadingHost', { host: updated.name }) })
         frame.onload = () => {
-          setBanner(`Connected to ${updated.name}`, 'ok', true)
-          setTimeout(() => {
-            if (activeTunnel?.isOpen) setBanner('', 'ok', false)
-          }, 1800)
+          frame.removeAttribute('data-pending')
+          $('veil').hidden = true
+          setChip({
+            state: 'connected',
+            text:
+              rtt != null
+                ? t('connectedRtt', { host: updated.name, ms: rtt })
+                : t('connected', { host: updated.name }),
+            collapseAfterMs: 2200
+          })
         }
         frame.src = `${baseSrc}${pairingHash}`
       } else {
-        setBanner(`Reconnected to ${updated.name}`, 'ok', true)
-        setTimeout(() => {
-          if (activeTunnel?.isOpen) setBanner('', 'ok', false)
-        }, 1800)
+        setChip({
+          state: 'connected',
+          text:
+            rtt != null
+              ? t('connectedRtt', { host: updated.name, ms: rtt })
+              : t('connected', { host: updated.name }),
+          collapseAfterMs: 2000
+        })
       }
     } catch (err) {
+      if (activeHost !== host) return
       const code = err?.code || ''
       const message = err instanceof Error ? err.message : String(err)
       if (FATAL_CODES.has(code)) {
-        disconnectActive()
-        showView('home')
-        setHomeError(`Pairing failed (${code}): ${message}`)
+        closeSession()
+        showHome()
+        showError(
+          $('home-error'),
+          code === 'unknown-device' ? t('rejected', { host: host.name }) : message
+        )
         return
       }
-      setBanner(`Connection failed: ${message} — retrying…`, 'warn', true)
+      setChip({
+        state: 'failed',
+        text: t('retrying', { host: host.name, error: message }),
+        retry: true
+      })
       const delay = Math.min(15_000, 1000 * Math.pow(2, reconnectAttempt++))
       reconnectTimer = setTimeout(() => {
-        if (activeHost) void connect(secret)
+        if (activeHost === host) void connect(secret)
       }, delay)
     }
   }
@@ -513,20 +876,48 @@ async function openHost(host, pairingSecret) {
   await connect(pairingSecret)
 }
 
-async function boot() {
+// ---------------------------------------------------------------------------
+// Boot
+// ---------------------------------------------------------------------------
+
+async function main() {
+  applyStaticText()
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      if (event.data?.type === 'orca-relay:fetch') {
+        void handleSwFetch(event.data, event.ports[0])
+      }
+    })
+  }
+
   try {
     deviceIdentity = await loadOrCreateDeviceIdentity()
     savedHosts = loadSavedHosts()
-    await registerServiceWorker()
   } catch (err) {
-    setHomeError(err instanceof Error ? err.message : String(err))
+    showHome()
+    showError($('home-error'), err instanceof Error ? err.message : String(err))
+    return
   }
 
-  renderHostList()
+  // Show camera scan button when getUserMedia is available.
+  $('scan').hidden = !navigator.mediaDevices?.getUserMedia
+  $('scan').addEventListener('click', () => void startScan())
+  $('scan-cancel').addEventListener('click', stopScan)
 
-  $('pair-confirm-btn').onclick = async () => {
+  $('add-form').addEventListener('submit', (e) => {
+    e.preventDefault()
+    const value = $('pair-input').value.trim()
+    if (!value) return
+    presentPairingOffer(value, $('add-error'))
+    if (pendingPairOffer) $('pair-input').value = ''
+  })
+
+  $('pair-cancel').addEventListener('click', clearPendingPair)
+  $('pair-confirm').addEventListener('click', async () => {
     if (!pendingPairOffer) return
     const offer = pendingPairOffer
+    const name = $('device-name').value.trim() || defaultDeviceName()
     clearPendingPair()
     await openHost(
       {
@@ -535,37 +926,80 @@ async function boot() {
         name: offer.hostName,
         orcaPairingCode: offer.orcaPairingCode
       },
-      offer.pairingSecret
+      offer.pairingSecret,
+      name
     )
-  }
+  })
 
-  $('pair-cancel-btn').onclick = () => clearPendingPair()
-
-  $('paste-connect-btn').onclick = () => {
-    setHomeError('')
-    try {
-      const offer = decodeShareCode($('paste-input').value)
-      $('paste-input').value = ''
-      showPendingPair(offer)
-    } catch (err) {
-      setHomeError(err instanceof Error ? err.message : String(err))
+  $('chip-switch').addEventListener('click', (e) => {
+    e.stopPropagation()
+    openSwitcher()
+  })
+  $('chip-retry').addEventListener('click', (e) => {
+    e.stopPropagation()
+    if (activeHost) void openHost(activeHost, null)
+  })
+  $('chip-leave').addEventListener('click', (e) => {
+    e.stopPropagation()
+    localStorage.removeItem(STORAGE_LAST_HOST_KEY)
+    closeSession()
+    showHome()
+  })
+  $('chip').addEventListener('click', (e) => {
+    if (e.target.closest('button')) return
+    const chip = $('chip')
+    if (chip.hasAttribute('data-collapsed')) {
+      chip.removeAttribute('data-collapsed')
+      setChip({
+        state: chip.dataset.state || 'connected',
+        text: chip.querySelector('.text').textContent || '',
+        retry: !$('chip-retry').hidden,
+        collapseAfterMs: 4000
+      })
+    } else {
+      openSwitcher()
     }
+  })
+
+  $('switcher-backdrop').addEventListener('click', (e) => {
+    if (e.target === $('switcher-backdrop')) closeSwitcher()
+  })
+  $('switcher-scan').addEventListener('click', () => {
+    closeSwitcher()
+    closeSession()
+    showHome()
+    if (navigator.mediaDevices?.getUserMedia) void startScan()
+  })
+  $('switcher-leave').addEventListener('click', () => {
+    localStorage.removeItem(STORAGE_LAST_HOST_KEY)
+    closeSwitcher()
+    closeSession()
+    showHome()
+  })
+
+  window.addEventListener('hashchange', () => {
+    const raw = location.hash.slice(1)
+    if (!raw || !isShareCode(location.href)) return
+    stopScan()
+    closeSession()
+    showHome()
+    presentPairingOffer(location.href, $('home-error'))
+  })
+
+  // Handle incoming #pair=... link, else auto-open last paired host if available.
+  if (location.hash && location.hash.length > 2) {
+    showHome()
+    presentPairingOffer(location.href, $('home-error'))
+    return
   }
 
-  $('leave-btn').onclick = () => {
-    disconnectActive()
-    showView('home')
-  }
-
-  // Check if opened with a #pair=... URL fragment.
-  if (window.location.hash && window.location.hash.length > 2) {
-    try {
-      const offer = decodeShareCode(window.location.href)
-      showPendingPair(offer)
-    } catch (err) {
-      setHomeError(err instanceof Error ? err.message : String(err))
-    }
+  const lastId = localStorage.getItem(STORAGE_LAST_HOST_KEY)
+  const lastHost = lastId ? savedHosts.find((h) => h.serverId === lastId) : null
+  if (lastHost) {
+    await openHost(lastHost, null)
+  } else {
+    showHome()
   }
 }
 
-void boot()
+void main()

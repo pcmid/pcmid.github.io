@@ -1,16 +1,16 @@
 /*
  * Orca Remote Relay launcher Service Worker.
  *
- * The launcher embeds remote Orca Web inside an iframe at `app/<launcher-client-id>/web-index.html`.
- * This Service Worker intercepts all same-origin HTTP requests from that iframe and hands them to
- * the launcher window over a MessageChannel, which forwards them through the E2EE OpenChamber
- * relay tunnel to the remote host's local Orca HTTP server.
+ * Registered with scope `./app/` (e.g. `/orca/app/`). The launcher embeds remote Orca Web in an
+ * iframe at `app/<launcher-client-id>/web-index.html`. Every same-origin request inside that
+ * iframe is handed to the launcher window over a MessageChannel and carried over the E2EE
+ * OpenChamber relay tunnel.
  */
 'use strict'
 
 const NULL_BODY = new Set([101, 103, 204, 205, 304])
 const OFFLINE_HTML =
-  '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orca Remote</title><body style="font:15px system-ui;padding:24px;background:#0f1115;color:#e5e7eb">The Remote Relay launcher window is closed. Reopen the launcher to reconnect.</body>'
+  '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orca Remote</title><body style="font:15px system-ui;padding:24px">The Orca Remote launcher that opened this page is closed. Reopen the launcher to reconnect.</body>'
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting())
@@ -34,23 +34,11 @@ self.addEventListener('message', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url)
   if (url.origin !== self.location.origin) return
-
-  const scopePath = new URL(self.registration.scope).pathname
-  const appPrefix = scopePath.endsWith('/') ? `${scopePath}app/` : `${scopePath}/app/`
-
-  if (url.pathname.startsWith(appPrefix)) {
-    event.respondWith(routeScoped(event, url, appPrefix))
-    return
-  }
-
-  // Also intercept root-relative asset requests initiated by an embedded iframe (e.g. /assets/...).
-  if (event.clientId) {
-    event.respondWith(routeFromClient(event, url, appPrefix))
-  }
+  event.respondWith(route(event, url))
 })
 
-function splitToken(pathname, appPrefix) {
-  const rest = pathname.slice(appPrefix.length)
+function splitToken(pathname, scopePath) {
+  const rest = pathname.slice(scopePath.length)
   const slash = rest.indexOf('/')
   if (slash <= 0) return null
   return {
@@ -59,41 +47,35 @@ function splitToken(pathname, appPrefix) {
   }
 }
 
-async function routeScoped(event, url, appPrefix) {
-  const parts = splitToken(url.pathname, appPrefix)
-  if (!parts) return new Response('Not found', { status: 404 })
-  // Serve the injected WebSocket shim directly from the launcher origin.
-  if (parts.remotePath === '/__orca_relay_ws_shim.js') {
-    const scopeUrl = new URL('ws-shim.js', self.registration.scope)
-    return fetch(scopeUrl)
-  }
-  const launcher = await findLauncher(parts.token)
-  if (!launcher) {
-    return new Response(OFFLINE_HTML, {
-      status: 503,
-      headers: { 'content-type': 'text/html; charset=utf-8' }
-    })
-  }
-  return forward(event.request, launcher, parts.token, parts.remotePath + url.search)
-}
+async function route(event, url) {
+  const scopePath = new URL(self.registration.scope).pathname
+  let token
+  let remotePath
 
-async function routeFromClient(event, url, appPrefix) {
-  const client = await self.clients.get(event.clientId)
-  if (!client) return fetch(event.request)
-  const clientUrl = new URL(client.url)
-  if (!clientUrl.pathname.startsWith(appPrefix)) {
-    return fetch(event.request)
+  if (url.pathname.startsWith(scopePath)) {
+    const parts = splitToken(url.pathname, scopePath)
+    if (!parts) return new Response('Not found', { status: 404 })
+    if (parts.remotePath === '/__orca_relay_ws_shim.js') {
+      return fetch(new URL('../ws-shim.js', self.registration.scope))
+    }
+    token = parts.token
+    remotePath = parts.remotePath + url.search
+  } else {
+    const client = event.clientId ? await self.clients.get(event.clientId) : undefined
+    const parts = client ? splitToken(new URL(client.url).pathname, scopePath) : null
+    if (!parts) return fetch(event.request)
+    token = parts.token
+    remotePath = url.pathname + url.search
   }
-  const parts = splitToken(clientUrl.pathname, appPrefix)
-  if (!parts) return fetch(event.request)
-  const launcher = await findLauncher(parts.token)
+
+  const launcher = await findLauncher(token)
   if (!launcher) {
     return new Response(OFFLINE_HTML, {
       status: 503,
       headers: { 'content-type': 'text/html; charset=utf-8' }
     })
   }
-  return forward(event.request, launcher, parts.token, url.pathname + url.search)
+  return forward(event.request, launcher, token, remotePath)
 }
 
 async function findLauncher(token) {

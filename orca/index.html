@@ -1,183 +1,179 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0f1115" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <title>Orca Remote Relay</title>
-    <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-    <style>
-      :root {
-        color-scheme: dark;
-        --bg: #0f1115;
-        --card: #171a21;
-        --border: #272c36;
-        --text: #e6eaf2;
-        --muted: #939db2;
-        --accent: #3b82f6;
-        --danger: #ef4444;
-        --ok: #22c55e;
-        --warn: #f59e0b;
-      }
-      * { box-sizing: border-box; }
-      html, body {
-        margin: 0;
-        height: 100%;
-        background: var(--bg);
-        color: var(--text);
-        font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      }
-      #home-view {
-        max-width: 520px;
-        margin: 0 auto;
-        padding: calc(env(safe-area-inset-top) + 24px) 16px 32px;
-      }
-      h1 { margin: 0 0 4px; font-size: 20px; font-weight: 600; }
-      .lead { margin: 0 0 20px; color: var(--muted); font-size: 13px; }
-      .card {
-        background: var(--card);
-        border: 1px solid var(--border);
-        border-radius: 12px;
-        padding: 16px;
-        margin-bottom: 14px;
-      }
-      .card h2 { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
-      .kv { display: grid; grid-template-columns: 90px 1fr; gap: 6px 10px; font-size: 13px; margin: 10px 0 14px; }
-      .kv dt { color: var(--muted); }
-      .kv dd { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
-      textarea {
-        width: 100%;
-        min-height: 76px;
-        padding: 10px;
-        border-radius: 8px;
-        border: 1px solid var(--border);
-        background: var(--bg);
-        color: var(--text);
-        font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
-        resize: vertical;
-      }
-      .row { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
-      .btn {
-        border: 1px solid var(--border);
-        border-radius: 8px;
-        padding: 8px 14px;
-        font-size: 13px;
-        font-weight: 500;
-        cursor: pointer;
-        background: transparent;
-        color: var(--text);
-      }
-      .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-      .btn-ghost.danger { color: var(--danger); border-color: transparent; }
-      .error {
-        background: rgba(239, 68, 68, 0.14);
-        border: 1px solid rgba(239, 68, 68, 0.45);
-        color: #fecaca;
-        border-radius: 10px;
-        padding: 10px 12px;
-        margin-bottom: 14px;
-        font-size: 13px;
-      }
-      ul.host-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
-      .host-item {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 12px;
-        padding: 10px 12px;
-        border: 1px solid var(--border);
-        border-radius: 10px;
-        background: var(--bg);
-      }
-      .host-name { font-weight: 600; font-size: 14px; }
-      .host-sub { font-size: 12px; color: var(--muted); font-family: ui-monospace, monospace; }
-      .host-actions { display: flex; gap: 6px; flex-shrink: 0; }
-      .empty { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#16181c" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Orca Remote">
+  <meta name="referrer" content="no-referrer">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <title>Orca Remote</title>
+  <style>
+    :root {
+      --bg: #f6f7f9; --card: #ffffff; --text: #1d1f23; --muted: #6b7079; --line: #e3e5e9;
+      --accent: #2f6fe4; --accent-text: #ffffff; --danger: #d23f3f; --ok: #1f9d55; --warn: #c98a12;
+      font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #16181c; --card: #1f2227; --text: #eceef1; --muted: #9aa0aa; --line: #30343b; --accent: #5b8ff0; }
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
+    body { -webkit-text-size-adjust: 100%; }
+    [hidden] { display: none !important; }
+    main { min-height: 100%; display: flex; justify-content: center; padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
+    .column { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 16px; }
+    header.brand { display: flex; align-items: center; gap: 10px; padding: 8px 4px 4px; }
+    header.brand img { width: 32px; height: 32px; }
+    header.brand h1 { margin: 0; font-size: 20px; font-weight: 600; }
+    .card { background: var(--card); border: 0.5px solid var(--line); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+    .card h2 { margin: 0; font-size: 16px; font-weight: 600; }
+    .muted { color: var(--muted); font-size: 13px; margin: 0; }
+    .row { display: flex; align-items: center; gap: 10px; }
+    .row .grow { flex: 1; min-width: 0; }
+    .host-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
+    .host-row + .host-row { border-top: 0.5px solid var(--line); }
+    .host-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+    .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sub { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    label.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+    input[type=text] { font: inherit; color: var(--text); background: transparent; border: 0.5px solid var(--line); border-radius: 10px; padding: 10px 12px; min-height: 44px; }
+    input[type=text]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    button { font: inherit; border: 0.5px solid var(--line); background: transparent; color: var(--text); border-radius: 10px; padding: 0 14px; min-height: 40px; cursor: pointer; }
+    button.primary { background: var(--accent); border-color: transparent; color: var(--accent-text); font-weight: 600; min-height: 44px; }
+    button.danger { color: var(--danger); }
+    button:disabled { opacity: 0.5; cursor: default; }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .error { color: var(--danger); font-size: 13px; margin: 0; overflow-wrap: anywhere; }
+    .note { font-size: 12px; color: var(--muted); border-left: 3px solid var(--warn); padding: 2px 0 2px 10px; margin: 0; }
+    ol.steps { margin: 0; padding-left: 20px; color: var(--muted); font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+    form.row input { flex: 1; min-width: 0; }
+    #scanner { position: relative; border-radius: 10px; overflow: hidden; background: #000; aspect-ratio: 1; }
+    #scanner video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    #scanner .frame { position: absolute; inset: 18%; border: 2px solid rgb(255 255 255 / 0.85); border-radius: 12px; box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.35); }
+    #scanner button { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); background: rgb(0 0 0 / 0.55); border-color: transparent; color: #fff; }
+    #session { position: fixed; inset: 0; background: var(--bg); }
+    #session iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg); transition: opacity 150ms ease-out; }
+    #session iframe[data-pending] { opacity: 0; pointer-events: none; }
+    #veil { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 14px; }
+    #chip {
+      position: fixed; z-index: 10; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px);
+      padding: 6px 8px 6px 12px; border-radius: 999px; background: var(--card); border: 0.5px solid var(--line);
+      box-shadow: 0 4px 16px rgb(0 0 0 / 0.2); font-size: 13px; cursor: pointer;
+    }
+    #chip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); flex: none; }
+    #chip[data-state=connected] .dot { background: var(--ok); }
+    #chip[data-state=rejected] .dot, #chip[data-state=failed] .dot { background: var(--danger); }
+    #chip .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #chip[data-collapsed] { padding: 7px; gap: 0; opacity: 0.78; }
+    #chip[data-collapsed] .text, #chip[data-collapsed] button { display: none !important; }
+    #chip button { flex: none; white-space: nowrap; min-height: 28px; padding: 0 10px; border-radius: 999px; font-size: 12px; }
 
-      #app-view {
-        position: fixed;
-        inset: 0;
-        display: flex;
-        flex-direction: column;
-        background: var(--bg);
-      }
-      #app-view[hidden] { display: none; }
-      #status-bar {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 10px;
-        padding: calc(env(safe-area-inset-top) + 6px) 12px 6px;
-        background: #1b2230;
-        border-bottom: 1px solid var(--border);
-        font-size: 12px;
-        z-index: 10;
-      }
-      #status-bar[hidden] { display: none; }
-      #status-bar[data-tone="ok"] { background: #12291c; }
-      #status-bar[data-tone="warn"] { background: #2d2210; }
-      #app-frame {
-        flex: 1;
-        width: 100%;
-        border: 0;
-        background: var(--bg);
-      }
-    </style>
-  </head>
-  <body>
-    <main id="home-view">
-      <h1>Orca Remote Relay</h1>
-      <p class="lead">
-        End-to-end encrypted access to your Orca desktop through an OpenChamber relay.
-      </p>
-
-      <div id="home-error" class="error" hidden></div>
+    /* Host switcher overlay sheet */
+    #switcher-backdrop {
+      position: fixed; inset: 0; z-index: 20; background: rgb(0 0 0 / 0.45);
+      display: flex; align-items: flex-start; justify-content: center;
+      padding: calc(max(12px, env(safe-area-inset-top)) + 44px) 16px 24px;
+    }
+    #switcher-sheet {
+      width: 100%; max-width: 360px; background: var(--card); border: 0.5px solid var(--line);
+      border-radius: 16px; padding: 14px; box-shadow: 0 12px 36px rgb(0 0 0 / 0.35);
+      display: flex; flex-direction: column; gap: 10px; max-height: 75vh; overflow: auto;
+    }
+    .sheet-title { font-size: 13px; font-weight: 600; color: var(--muted); padding: 2px 4px; }
+    .sheet-item {
+      width: 100%; display: flex; align-items: center; gap: 10px; text-align: left;
+      padding: 10px 12px; border-radius: 10px; border: 0.5px solid transparent; min-height: 44px;
+    }
+    .sheet-item:hover { background: rgb(128 128 128 / 0.1); }
+    .sheet-item.current { border-color: var(--accent); background: rgb(47 111 228 / 0.1); }
+    .sheet-sep { height: 0.5px; background: var(--line); margin: 2px 0; }
+    .sheet-meta { margin-left: auto; font-size: 12px; color: var(--muted); flex: none; }
+  </style>
+</head>
+<body>
+  <main id="home" hidden>
+    <div class="column">
+      <header class="brand"><img src="./icon.svg" alt=""><h1>Orca Remote</h1></header>
 
       <section id="pair-card" class="card" hidden>
-        <h2>Pair new Orca host</h2>
-        <dl class="kv">
-          <dt>Host</dt>
-          <dd id="pair-host-name"></dd>
-          <dt>Relay</dt>
-          <dd id="pair-relay-host"></dd>
-          <dt>Validity</dt>
-          <dd id="pair-expiry"></dd>
-        </dl>
+        <h2 data-text="pairTitle"></h2>
+        <p class="muted" id="pair-intro"></p>
+        <label class="field">
+          <span data-text="deviceName"></span>
+          <input id="device-name" type="text" maxlength="64" autocomplete="off">
+        </label>
+        <p class="note" data-text="pairRisk"></p>
+        <p class="error" id="pair-error" role="alert" hidden></p>
         <div class="row">
-          <button id="pair-confirm-btn" class="btn btn-primary">Pair &amp; Open</button>
-          <button id="pair-cancel-btn" class="btn">Cancel</button>
+          <button id="pair-cancel" type="button" data-text="cancel"></button>
+          <span class="grow"></span>
+          <button id="pair-confirm" class="primary" type="button" data-text="pairAction"></button>
         </div>
       </section>
 
-      <section class="card">
-        <h2>Add Orca host</h2>
-        <textarea
-          id="paste-input"
-          placeholder="Paste share link (https://.../#pair=... or orca-relay://connect?code=...)"
-        ></textarea>
-        <div class="row">
-          <button id="paste-connect-btn" class="btn btn-primary">Continue</button>
+      <section id="hosts-card" class="card">
+        <h2 data-text="hostsTitle"></h2>
+        <div id="hosts"></div>
+        <div id="empty" hidden>
+          <p class="muted" data-text="emptyIntro"></p>
+          <ol class="steps">
+            <li data-text="step1"></li>
+            <li data-text="step2"></li>
+            <li data-text="step3"></li>
+          </ol>
         </div>
+        <p class="error" id="home-error" role="alert" hidden></p>
       </section>
 
-      <section class="card">
-        <h2>Paired hosts</h2>
-        <p id="host-empty" class="empty">No paired Orca hosts in this browser yet.</p>
-        <ul id="host-list" class="host-list"></ul>
+      <section id="add-card" class="card">
+        <h2 data-text="addTitle"></h2>
+        <p class="muted" data-text="addIntro"></p>
+        <form id="add-form" class="row">
+          <input id="pair-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" data-placeholder="pastePlaceholder">
+          <button type="submit" data-text="next"></button>
+        </form>
+        <button id="scan" type="button" data-text="scan" hidden></button>
+        <div id="scanner" hidden>
+          <video id="scan-video" playsinline muted></video>
+          <div class="frame"></div>
+          <button id="scan-cancel" type="button" data-text="cancel"></button>
+        </div>
+        <p class="error" id="add-error" role="alert" hidden></p>
       </section>
-    </main>
 
-    <section id="app-view" hidden>
-      <header id="status-bar">
-        <span id="status-text">Connecting…</span>
-        <button id="leave-btn" class="btn" style="padding: 4px 10px; font-size: 12px">Leave</button>
-      </header>
-      <iframe id="app-frame" title="Orca Web"></iframe>
-    </section>
+      <p class="muted" data-text="footer"></p>
+    </div>
+  </main>
 
-    <script type="module" src="./app.js"></script>
-  </body>
+  <div id="session" hidden>
+    <div id="veil"></div>
+    <iframe id="app-frame" title="Orca Web" data-pending></iframe>
+    <div id="chip" data-state="connecting">
+      <span class="dot"></span>
+      <span class="text"></span>
+      <button id="chip-switch" type="button" data-text="switchHost"></button>
+      <button id="chip-retry" type="button" data-text="retry" hidden></button>
+      <button id="chip-leave" type="button" data-text="leave"></button>
+    </div>
+    <div id="switcher-backdrop" hidden>
+      <div id="switcher-sheet" role="dialog" aria-modal="true">
+        <div class="sheet-title" data-text="hostsTitle"></div>
+        <div id="switcher-list"></div>
+        <div class="sheet-sep"></div>
+        <button id="switcher-scan" class="sheet-item" type="button" data-text="addOrScan"></button>
+        <button id="switcher-leave" class="sheet-item danger" type="button" data-text="leave"></button>
+      </div>
+    </div>
+  </div>
+
+  <noscript>Orca Remote needs JavaScript.</noscript>
+  <script type="module" src="./app.js?v=0.2.0"></script>
+</body>
 </html>
