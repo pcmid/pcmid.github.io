@@ -71,13 +71,23 @@
       display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px);
       padding: 6px 8px 6px 12px; border-radius: 999px; background: var(--card); border: 0.5px solid var(--line);
       box-shadow: 0 4px 16px rgb(0 0 0 / 0.2); font-size: 13px; cursor: pointer;
+      transition: opacity 180ms ease, transform 180ms ease, padding 180ms ease;
     }
+    #chip::before {
+      content: ""; position: absolute; inset: -10px -18px -6px -18px; border-radius: 999px;
+    }
+    #chip > * { position: relative; }
     #chip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); flex: none; }
     #chip[data-state=connected] .dot { background: var(--ok); }
     #chip[data-state=rejected] .dot, #chip[data-state=failed] .dot { background: var(--danger); }
     #chip .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    #chip[data-collapsed] { padding: 7px; gap: 0; opacity: 0.78; }
+    #chip[data-collapsed] {
+      padding: 5px; gap: 0; opacity: 0.25;
+      transform: translateX(-50%) translateY(-4px);
+      box-shadow: 0 2px 8px rgb(0 0 0 / 0.12);
+    }
     #chip[data-collapsed] .text, #chip[data-collapsed] button { display: none !important; }
+    #chip[data-collapsed]:hover, #chip:focus-within { opacity: 1; }
     #chip button { flex: none; white-space: nowrap; min-height: 28px; padding: 0 10px; border-radius: 999px; font-size: 12px; }
 
     /* Host switcher overlay sheet */
@@ -179,6 +189,6 @@
   </div>
 
   <noscript>Orca Remote needs JavaScript.</noscript>
-  <script type="module" src="./app.js?v=0.2.4"></script>
+  <script type="module" src="./app.js?v=0.2.5"></script>
 </body>
 </html>

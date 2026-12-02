@@ -169,6 +169,7 @@ let activeTunnel = null
 let reconnectTimer = null
 let reconnectAttempt = 0
 let chipCollapseTimer = null
+let chipHovered = false
 let pendingPairOffer = null
 let scanning = null
 let jsQRLoading = null
@@ -600,24 +601,38 @@ function showSession() {
   $('session').hidden = false
 }
 
-function setChip({ state, text, retry = false, collapseAfterMs = 0 }) {
-  const chip = $('chip')
+function cancelChipCollapse() {
   if (chipCollapseTimer) {
     clearTimeout(chipCollapseTimer)
     chipCollapseTimer = null
   }
+}
+
+function scheduleChipCollapse(delayMs) {
+  cancelChipCollapse()
+  if (delayMs <= 0) return
+  chipCollapseTimer = setTimeout(() => {
+    chipCollapseTimer = null
+    const chip = $('chip')
+    if (
+      activeTunnel?.isOpen &&
+      $('switcher-backdrop').hidden &&
+      !chipHovered &&
+      !chip.matches(':focus-within')
+    ) {
+      chip.setAttribute('data-collapsed', '')
+    }
+  }, delayMs)
+}
+
+function setChip({ state, text, retry = false, collapseAfterMs = 0 }) {
+  const chip = $('chip')
+  cancelChipCollapse()
   chip.dataset.state = state
   chip.removeAttribute('data-collapsed')
   chip.querySelector('.text').textContent = text
   $('chip-retry').hidden = !retry
-
-  if (collapseAfterMs > 0) {
-    chipCollapseTimer = setTimeout(() => {
-      if (activeTunnel?.isOpen && $('switcher-backdrop').hidden) {
-        chip.setAttribute('data-collapsed', '')
-      }
-    }, collapseAfterMs)
-  }
+  scheduleChipCollapse(collapseAfterMs)
 }
 
 function renderHostList() {
@@ -715,11 +730,15 @@ function openSwitcher() {
     list.append(btn)
   }
   $('switcher-backdrop').hidden = false
+  cancelChipCollapse()
   $('chip').removeAttribute('data-collapsed')
 }
 
 function closeSwitcher() {
   $('switcher-backdrop').hidden = true
+  if ($('chip').dataset.state === 'connected') {
+    scheduleChipCollapse(800)
+  }
 }
 
 function presentPairingOffer(input, errorEl) {
@@ -761,10 +780,8 @@ function closeSession() {
     clearTimeout(reconnectTimer)
     reconnectTimer = null
   }
-  if (chipCollapseTimer) {
-    clearTimeout(chipCollapseTimer)
-    chipCollapseTimer = null
-  }
+  cancelChipCollapse()
+  chipHovered = false
   for (const ws of [...activeBridgeSockets]) {
     ws.close(1001, 'Leaving')
   }
@@ -776,6 +793,7 @@ function closeSession() {
   }
   activeHost = null
   const frame = $('app-frame')
+  frame.onload = null
   frame.setAttribute('data-pending', '')
   frame.src = 'about:blank'
   $('veil').hidden = false
@@ -999,17 +1017,34 @@ async function main() {
     closeSession()
     showHome()
   })
-  $('chip').addEventListener('click', (e) => {
+  const chip = $('chip')
+  chip.addEventListener('pointerenter', (e) => {
+    if (e.pointerType === 'touch') return
+    chipHovered = true
+    cancelChipCollapse()
+    chip.removeAttribute('data-collapsed')
+  })
+  chip.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'touch') return
+    chipHovered = false
+    if (chip.dataset.state === 'connected') {
+      scheduleChipCollapse(400)
+    }
+  })
+  chip.addEventListener('focusin', () => {
+    cancelChipCollapse()
+    chip.removeAttribute('data-collapsed')
+  })
+  chip.addEventListener('focusout', (e) => {
+    if (!chip.contains(e.relatedTarget) && chip.dataset.state === 'connected') {
+      scheduleChipCollapse(400)
+    }
+  })
+  chip.addEventListener('click', (e) => {
     if (e.target.closest('button')) return
-    const chip = $('chip')
     if (chip.hasAttribute('data-collapsed')) {
       chip.removeAttribute('data-collapsed')
-      setChip({
-        state: chip.dataset.state || 'connected',
-        text: chip.querySelector('.text').textContent || '',
-        retry: !$('chip-retry').hidden,
-        collapseAfterMs: 4000
-      })
+      scheduleChipCollapse(4000)
     } else {
       openSwitcher()
     }
